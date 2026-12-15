@@ -377,6 +377,7 @@ func TestWarmupCache(t *testing.T) {
 
 	t.Run("skips configs that cannot be warmed", func(t *testing.T) {
 		store := fnconf.NewFunctionConfigStore(defaultPrefix)
+		store.UpsertFunctionConfig("glob-only", warmupPodExecutorConfig("glob-only", []string{"*.example.org/catalog"}, []string{"v1.0.0"}))
 		store.UpsertFunctionConfig("go-only", &configapi.FunctionConfig{
 			Spec: configapi.FunctionConfigSpec{
 				Image:      "go-only",
@@ -413,11 +414,11 @@ func TestWarmupCache(t *testing.T) {
 		waitForWarmupClients(t, readyCh, 1)
 	})
 
-	t.Run("reserves one placeholder using the first configured prefix", func(t *testing.T) {
+	t.Run("reserves one placeholder using the first concrete prefix", func(t *testing.T) {
 		customPrefix := "example.com/catalog"
 		image := imageutil.Join(customPrefix, "apply-setters:v0.2.2")
 		store := fnconf.NewFunctionConfigStore(defaultPrefix)
-		store.UpsertFunctionConfig("apply-setters", warmupPodExecutorConfig("apply-setters", []string{customPrefix}, []string{"v0.2.2"}))
+		store.UpsertFunctionConfig("apply-setters", warmupPodExecutorConfig("apply-setters", []string{"*.example.org/catalog", customPrefix}, []string{"v0.2.2"}))
 		pcm, readyCh := newWarmupTestPCM(store)
 		storeWarmupImageMetadata(pcm, image)
 

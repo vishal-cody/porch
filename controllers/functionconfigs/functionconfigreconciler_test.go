@@ -344,6 +344,42 @@ func TestGetBinaryFromCacheByConstraint(t *testing.T) {
 	}
 }
 
+func TestFunctionConfigPrefixGlobs(t *testing.T) {
+	store := NewFunctionConfigStore(defaultImagePrefix)
+	obj := &configapi.FunctionConfig{
+		ObjectMeta: metav1.ObjectMeta{Name: "set-namespace"},
+		Spec: configapi.FunctionConfigSpec{
+			Image:          "set-namespace",
+			Prefixes:       []string{"", "registry.example.org/catalog", "repo-*.registry-*.net/krm-*"},
+			BinaryExecutor: &configapi.BinaryExecutorConfig{Tags: []string{"v0.4.1"}, Path: "set-namespace"},
+			GoExecutor:     &configapi.GoExecutorConfig{Tags: []string{"v0.4.1"}},
+		},
+	}
+	store.UpdateBinaryCache(&obj.Spec)
+	store.UpdateExecCache(obj.Name, obj)
+
+	for _, tc := range []struct {
+		image string
+		want  bool
+	}{
+		{"repo-dev.registry-us.net/krm-functions/set-namespace:v0.4.1", true},
+		{"repo-prod.registry-eu.net/krm-tools/set-namespace:v0.4.1", true},
+		{"registry.example.org/catalog/set-namespace:v0.4.1", true},
+		{defaultImagePrefix + "set-namespace:v0.4.1", true},
+		{"repo-dev.registry-us.net/krm-tools/extra/set-namespace:v0.4.1", false},
+		{"repo-devXregistry-us.net/krm-tools/set-namespace:v0.4.1", false},
+		{"other-repo-dev.registry-us.net/krm-tools/set-namespace:v0.4.1", false},
+		{"repo-dev.registry-us.net/krm-tools/set-namespace:v9.0.0", false},
+	} {
+		t.Run(tc.image, func(t *testing.T) {
+			_, binary := store.GetBinaryFromCache(tc.image)
+			_, builtIn := store.GetProcessorFromCache(tc.image)
+			assert.Equal(t, tc.want, binary, "binary executor")
+			assert.Equal(t, tc.want, builtIn, "Go executor")
+		})
+	}
+}
+
 func TestGetProcessorFromCache(t *testing.T) {
 	store := NewFunctionConfigStore(defaultImagePrefix)
 

@@ -144,7 +144,10 @@ func (s *FunctionConfigStore) generateRegexPattern(prefixes []string) *regexp.Re
 		if prefix == "" {
 			preparedPrefixes = append(preparedPrefixes, regexp.QuoteMeta(s.defaultImagePrefix))
 		} else {
-			preparedPrefixes = append(preparedPrefixes, regexp.QuoteMeta(prefix))
+			// A wildcard stays within one registry or repository path component.
+			// Quote first so all other characters retain their literal meaning.
+			pattern := strings.ReplaceAll(regexp.QuoteMeta(prefix), `\*`, `[^/]*`)
+			preparedPrefixes = append(preparedPrefixes, pattern)
 		}
 	}
 

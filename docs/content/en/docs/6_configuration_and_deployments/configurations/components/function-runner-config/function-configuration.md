@@ -32,7 +32,10 @@ Spec changes are picked up without restarting Porch. The reconcilers filter on g
 The FunctionConfig `metadata.name` should match `spec.image`.
 If two FunctionConfig objects claim the same `spec.image` under different names, the second one is ignored.
 
-`spec.prefixes` lists registry prefixes that should match.
+The Go and binary executors match the entire registry and repository prefix against each entry in `spec.prefixes`.
+Use `*` to match zero or more characters within a single path component. Each `/` must match literally.
+For example, `repo-*.registry-*.net/krm-functions` matches both `repo-dev.registry-us.net/krm-functions` and `repo-prod.registry-eu.net/krm-functions`.
+All other characters match literally.
 An empty string in that list stands for the process default prefix
 (`--default-image-prefix` on porch-server and function-runner, `DEFAULT_IMAGE_PREFIX` on porch-controllers; both default to `ghcr.io/kptdev/krm-functions-catalog`).
 A function image is used with a given executor only when its registry prefix matches this list **and** its tag satisfies at least one of that executor's semver constraints.
@@ -62,7 +65,8 @@ They can set `serviceAccountName`, a pod `securityContext`, and resource / env /
 The base templates themselves are documented in [Pod Templates]({{% relref "/docs/6_configuration_and_deployments/configurations/components/porch-server-config/pod-templates" %}}).
 
 If `--warm-up-pod-cache` is true (the default), porch-server pre-creates one pod per FunctionConfig that has a `podExecutor` with at least one tag.
-It uses the first prefix and `spec.image` to build the repository name, then resolves `tags[0]`.
+It uses the first prefix without `*` and `spec.image` to build the repository name, then resolves `tags[0]`.
+If every configured prefix contains a wildcard, Porch skips warmup for that function. An omitted list or an empty string selects the default prefix.
 `*` or a semver constraint lists registry tags and picks the highest matching release.
 An empty tag leaves the image untagged.
 A semver version, or any other valid image tag such as `latest`, is used as-is.

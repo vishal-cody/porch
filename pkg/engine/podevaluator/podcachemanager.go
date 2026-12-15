@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -385,12 +386,21 @@ func (pcm *podCacheManager) warmupCache(defaultImagePrefix string) error {
 	for _, entry := range pcm.functionConfigMap.List() {
 		if entry.Spec.PodExecutor != nil && len(entry.Spec.PodExecutor.Tags) > 0 {
 			tag := entry.Spec.PodExecutor.Tags[0]
-			repository := entry.Spec.Image
-			if len(entry.Spec.Prefixes) > 0 && entry.Spec.Prefixes[0] != "" {
-				repository = imageutil.Join(entry.Spec.Prefixes[0], repository)
-			} else {
-				repository = imageutil.Join(defaultImagePrefix, repository)
+			// Warmup needs a concrete repository to pull from.
+			prefix := defaultImagePrefix
+			if len(entry.Spec.Prefixes) > 0 {
+				index := slices.IndexFunc(entry.Spec.Prefixes, func(p string) bool {
+					return !strings.Contains(p, "*")
+				})
+				if index < 0 {
+					skipped++
+					continue
+				}
+				if entry.Spec.Prefixes[index] != "" {
+					prefix = entry.Spec.Prefixes[index]
+				}
 			}
+			repository := imageutil.Join(prefix, entry.Spec.Image)
 
 			ctx, cancel := context.WithTimeout(context.Background(), warmupTagResolveTimeout)
 			image, err := resolvePodExecutorWarmupImage(ctx, pcm.podManager.regClientTagResolver(), repository, tag)
